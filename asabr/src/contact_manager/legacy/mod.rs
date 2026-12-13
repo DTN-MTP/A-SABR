@@ -60,15 +60,23 @@ impl<const PRIO_COUNT: usize, const BUDGETED: usize> VolumeManager<PRIO_COUNT, B
     }
     #[inline(always)]
     fn enqueue(&mut self, bundle: &Bundle) {
-        for prio in 0..(bundle.priority as usize + 1).min(PRIO_COUNT) {
-            self.queue_size[prio] += bundle.size;
+        for queue in self
+            .queue_size
+            .iter_mut()
+            .take((bundle.priority as usize + 1).min(PRIO_COUNT))
+        {
+            *queue += bundle.size;
         }
     }
     #[allow(dead_code)]
     #[inline(always)]
     fn dequeue(&mut self, bundle: &Bundle) {
-        for prio in 0..(bundle.priority as usize + 1).min(PRIO_COUNT) {
-            self.queue_size[prio] -= bundle.size;
+        for queue in self
+            .queue_size
+            .iter_mut()
+            .take((bundle.priority as usize + 1).min(PRIO_COUNT))
+        {
+            *queue -= bundle.size;
         }
     }
     #[inline(always)]
