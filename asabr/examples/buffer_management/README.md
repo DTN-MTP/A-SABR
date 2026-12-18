@@ -57,3 +57,65 @@ volume
 **Bundle 2 (300)** is routed via the second `Satellite -> Mars` contact, pushing peak memory usage on `Satellite` to 900 between t=20 and t=70, and releasing at t=83.
 
 **Bundle 3 (250)** is rejected (`None`). Although the second `Satellite -> Mars` contact still has enough transmission volume, holding Bundle 3 on `Satellite` from t=40 onward overlaps with both Bundle 1 and Bundle 2 between t=40 and t=70, which would push occupancy to 1150 (> 1000).
+
+## Buffer-Driven Rerouting
+
+### Run the example
+
+```bash
+cargo run --example buffer_rerouting
+```
+
+### Context
+
+The previous example shows a single path: when the relay's buffer is full, the bundle is refused. This example shows that the `BufferManager` can make the router choose **another relay** instead.
+
+Not every node needs a buffer limit. The example defines a `BufferOrNone` node manager (built with `choices!`, as in the `satellite_constellation` example), so each node of the contact plan picks its own manager:
+```
+node <id> <name> none
+node <id> <name> buffer <capacity>
+```
+
+### Scenario
+
+The contact plan `buffer_rerouting.asabr` describes a diamond topology: source `A`, destination `D`, and two parallel relays `B` and `C`, each with a buffer capacity of 1000. `A` and `D` have no buffer management (`none`).
+
+```
+        +---- B ----+
+  A ----+           +---- D
+        +---- C ----+
+```
+
+- `A -> B` and `A -> C` are available continuously (0..100).
+- `B -> D` is available `60..70` at rate 200 (max volume 2000).
+- `C -> D` is available `80..90` at rate 200 (max volume 2000).
+
+Since `B -> D` opens first, the route through `B` is preferred whenever nothing prevents it. The `B -> D` contact has enough volume for both bundles, so the only reason to avoid `B` is its buffer.
+
+Two bundles of size 600 are routed from `A` to `D`:
+- **Bundle 1**: sent at t=0.
+- **Bundle 2**: sent at t=20, **before** the `B -> D` contact opens, while Bundle 1 is still stored on `B`.
+
+Buffer occupancy on `B` and `C`:
+```
+B volume
+| 1200 |       +-----------+   b1 + b2 would not fit
+| 1000 +---------------------------------------- buffer capacity
+|  600 +-------------------+
+|      |        b1         |
+|    0 +-------+-----------+--------------------> time
+      t=0     t=20        t=63
+
+C volume
+| 1000 +---------------------------------------- buffer capacity
+|  600 |       +---------------------+
+|      |       |         b2          |
+|    0 +-------+---------------------+----------> time
+      t=0     t=20                  t=83
+```
+
+### Behavior
+
+**Bundle 1 (600)** is routed `A -> B -> D`. It is stored on `B` from t=0 until the `B -> D` contact, and reaches `D` at t=63.
+
+**Bundle 2 (600)** is routed `A -> C -> D`, reaching `D` at t=83. Going through `B` would deliver it earlier, but holding it on `B` from t=20 alongside Bundle 1 would push occupancy to 1200 (> 1000). The router therefore takes the later route through `C`.
